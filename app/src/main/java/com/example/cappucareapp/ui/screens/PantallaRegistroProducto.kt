@@ -105,7 +105,7 @@ fun PantallaRegistroProducto(
 
             if (errorValidacion) {
                 Text(
-                    text = "⚠️ Por favor, complete todos los campos correctamente.",
+                    text = "Por favor, complete todos los campos correctamente.",
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall
                 )
@@ -115,14 +115,23 @@ fun PantallaRegistroProducto(
 
             Button(
                 onClick = {
-                    val stockInt = stock.toIntOrNull() ?: 0
-                    val stockMinInt = stockMinimo.toIntOrNull() ?: 0
+                    val stockInt = stock.toIntOrNull()
+                    val stockMinInt = stockMinimo.toIntOrNull()
 
                     if (codigo.isNotBlank() && nombre.isNotBlank() && categoria.isNotBlank() &&
+                        stockInt != null && stockMinInt != null &&
                         unidadMedida.isNotBlank() && ubicacion.isNotBlank()
                     ) {
                         errorValidacion = false
-                        onGuardarProducto(codigo, nombre, categoria, stockInt, stockMinInt, unidadMedida, ubicacion)
+                        onGuardarProducto(
+                            codigo,
+                            nombre,
+                            categoria,
+                            stockInt,
+                            stockMinInt,
+                            unidadMedida,
+                            ubicacion
+                        )
                     } else {
                         errorValidacion = true
                     }

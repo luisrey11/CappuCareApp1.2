@@ -4,14 +4,32 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.cappucareapp.model.Movimiento
 import com.example.cappucareapp.model.Producto
+import com.example.cappucareapp.network.CrearUsuarioRequest
+import com.example.cappucareapp.network.LoginRequest
 import com.example.cappucareapp.network.RetrofitClient
-import kotlinx.coroutines.flow.*
+import com.example.cappucareapp.network.UsuarioDto
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
 
 class InventarioViewModel : ViewModel() {
+
+    private val _usuarioActual = MutableStateFlow<UsuarioDto?>(null)
+    val usuarioActual: StateFlow<UsuarioDto?> = _usuarioActual.asStateFlow()
+
+    private val _loginCargando = MutableStateFlow(false)
+    val loginCargando: StateFlow<Boolean> = _loginCargando.asStateFlow()
+
+    private val _loginError = MutableStateFlow<String?>(null)
+    val loginError: StateFlow<String?> = _loginError.asStateFlow()
 
     private val _listaProductos = MutableStateFlow<List<Producto>>(emptyList())
     val listaProductos: StateFlow<List<Producto>> = _listaProductos.asStateFlow()
@@ -25,23 +43,17 @@ class InventarioViewModel : ViewModel() {
     private val _soloStockCritico = MutableStateFlow(false)
     val soloStockCritico: StateFlow<Boolean> = _soloStockCritico.asStateFlow()
 
-    // Estado para la API Externa (Valor Dólar para importación de insumos)
-    private val _valorDolar = MutableStateFlow("Cargando indicador...")
-    val valorDolar: StateFlow<String> = _valorDolar.asStateFlow()
-
-    // Estado de conexión con el servidor / MockAPI
-    private val _estadoServidor = MutableStateFlow("Conectando...")
-    val estadoServidor: StateFlow<String> = _estadoServidor.asStateFlow()
-
     val productosFiltrados: StateFlow<List<Producto>> = combine(
         _listaProductos,
         _textoBusqueda,
         _soloStockCritico
     ) { lista, query, critico ->
         var resultado = lista
+
         if (critico) {
             resultado = resultado.filter { it.stock <= it.stockMinimo }
         }
+
         if (query.isNotBlank()) {
             resultado = resultado.filter {
                 it.nombre.contains(query, ignoreCase = true) ||
@@ -49,6 +61,7 @@ class InventarioViewModel : ViewModel() {
                         it.categoria.contains(query, ignoreCase = true)
             }
         }
+
         resultado
     }.stateIn(
         scope = viewModelScope,
@@ -57,112 +70,208 @@ class InventarioViewModel : ViewModel() {
     )
 
     init {
-        cargarDesdeMicroservicio()
-        cargarApiExterna()
+        cargarProductosIniciales()
     }
 
-    // 1. Conexión con servidor / MockAPI (GET)
-    fun cargarDesdeMicroservicio() {
+    private fun cargarProductosIniciales() {
+        _listaProductos.value = listOf(
+            Producto(
+                codigo = "P001",
+                nombre = "Mascarillas Quirúrgicas (Caja x50)",
+                categoria = "Protección",
+                stock = 12,
+                stockMinimo = 15,
+                unidadMedida = "Cajas",
+                ubicacion = "Estante A1",
+                ingresadoPor = "Camila Rojas"
+            ),
+            Producto(
+                codigo = "P002",
+                nombre = "Guantes de Nitrilo (Caja x100)",
+                categoria = "Protección",
+                stock = 8,
+                stockMinimo = 10,
+                unidadMedida = "Cajas",
+                ubicacion = "Estante A2",
+                ingresadoPor = "Camila Rojas"
+            ),
+            Producto(
+                codigo = "P003",
+                nombre = "Alcohol Gel 1 Litro",
+                categoria = "Desinfección",
+                stock = 25,
+                stockMinimo = 5,
+                unidadMedida = "Litros",
+                ubicacion = "Bodega Central",
+                ingresadoPor = "Luis Herrera"
+            ),
+            Producto(
+                codigo = "P004",
+                nombre = "Jeringas 5ml (Caja x100)",
+                categoria = "Insumos Clínicos",
+                stock = 6,
+                stockMinimo = 10,
+                unidadMedida = "Cajas",
+                ubicacion = "Estante B3",
+                ingresadoPor = "Valentina Soto"
+            )
+        )
+    }
+
+    private fun nombreResponsableActual(): String {
+        return _usuarioActual.value?.nombreCompleto
+            ?.takeIf { it.isNotBlank() }
+            ?: "Usuario"
+    }
+
+    fun limpiarErrorLogin() {
+        _loginError.value = null
+    }
+
+    fun iniciarSesion(username: String, pin: String, onExito: () -> Unit) {
         viewModelScope.launch {
+            _loginCargando.value = true
+            _loginError.value = null
             try {
-                val respuesta = RetrofitClient.microservicioApi.obtenerProductosRemotos()
-                if (respuesta.isSuccessful && respuesta.body() != null) {
-                    _listaProductos.value = respuesta.body()!!
-                    _estadoServidor.value = "Conectado a Spring Boot (BD Activa)"
+                val response = RetrofitClient.usuarioApi.login(
+                    LoginRequest(
+                        username = username.trim(),
+                        pin = pin.trim()
+                    )
+                )
+                if (response.isSuccessful && response.body() != null) {
+                    _usuarioActual.value = response.body()
+                    onExito()
                 } else {
-                    _estadoServidor.value = "Error servidor: ${respuesta.code()}"
+                    _loginError.value = "Usuario o PIN incorrecto"
                 }
             } catch (_: Exception) {
-                _estadoServidor.value = "Sin conexión al microservicio local"
+                _loginError.value = "No se pudo conectar con el servidor"
+            } finally {
+                _loginCargando.value = false
             }
         }
     }
 
-    // 2. Conexión con API Externa (open.er-api.com)
-    fun cargarApiExterna() {
+    fun registrarNuevoUsuario(
+        username: String,
+        pin: String,
+        nombreCompleto: String,
+        rol: String,
+        onResultado: (Boolean, String) -> Unit
+    ) {
         viewModelScope.launch {
+            _loginCargando.value = true
+            _loginError.value = null
             try {
-                val respuesta = RetrofitClient.externaApi.obtenerIndicadores()
-                if (respuesta.isSuccessful && respuesta.body() != null) {
-                    val valorClp = respuesta.body()!!.rates["CLP"] ?: 950.0
-                    _valorDolar.value = "USD Ref. Insumos: $$valorClp CLP"
+                val response = RetrofitClient.usuarioApi.crearUsuario(
+                    CrearUsuarioRequest(
+                        username = username.trim(),
+                        pin = pin.trim(),
+                        nombreCompleto = nombreCompleto.trim(),
+                        rol = rol.trim().ifBlank { "Personal Clínico" }
+                    )
+                )
+                if (response.isSuccessful && response.body() != null) {
+                    _usuarioActual.value = response.body()
+                    onResultado(true, "Usuario creado correctamente")
                 } else {
-                    _valorDolar.value = "USD Ref. Insumos: $950.0 CLP (Est.)"
+                    val msg = if (response.code() == 409) {
+                        "Ese usuario ya existe"
+                    } else {
+                        "No se pudo crear el usuario"
+                    }
+                    _loginError.value = msg
+                    onResultado(false, msg)
                 }
             } catch (_: Exception) {
-                _valorDolar.value = "USD Ref. Insumos: $950.0 CLP (Est.)"
+                val msg = "No se pudo conectar con el servidor"
+                _loginError.value = msg
+                onResultado(false, msg)
+            } finally {
+                _loginCargando.value = false
             }
         }
     }
 
-    // CREATE (POST)
+    fun cerrarSesion() {
+        _usuarioActual.value = null
+        _loginError.value = null
+    }
+
     fun agregarProducto(
         codigo: String,
         nombre: String,
         categoria: String,
         stock: Int,
         stockMin: Int,
-        unidadMedida: String,
-        ubicacion: String
+        unidadMedida: String = "Unidades",
+        ubicacion: String = "Bodega"
     ) {
+        val responsable = nombreResponsableActual()
+        val stockValidado = if (stock >= 0) stock else 0
+        val minValidado = if (stockMin >= 0) stockMin else 0
+
         val nuevoProducto = Producto(
-            codigo = codigo,
-            nombre = nombre,
-            categoria = categoria,
-            stock = stock,
-            stockMinimo = stockMin,
-            unidadMedida = unidadMedida,
-            ubicacion = ubicacion
+            codigo = codigo.trim(),
+            nombre = nombre.trim(),
+            categoria = categoria.trim().ifBlank { "General" },
+            stock = stockValidado,
+            stockMinimo = minValidado,
+            unidadMedida = unidadMedida.trim().ifBlank { "Unidades" },
+            ubicacion = ubicacion.trim().ifBlank { "Bodega" },
+            ingresadoPor = responsable
         )
 
         _listaProductos.value = _listaProductos.value + nuevoProducto
-        registrarMovimientoInterno(
-            codigo = codigo,
-            nombre = nombre,
-            tipo = "ENTRADA",
-            cantidad = stock,
-            motivo = "Ingreso por registro inicial"
-        )
 
-        viewModelScope.launch {
-            try {
-                RetrofitClient.microservicioApi.crearProductoRemoto(nuevoProducto)
-            } catch (_: Exception) { }
-        }
+        registrarMovimientoInterno(
+            codigo = nuevoProducto.codigo,
+            nombre = nuevoProducto.nombre,
+            tipo = "ENTRADA",
+            cantidad = nuevoProducto.stock,
+            motivo = "Ingreso por $responsable"
+        )
     }
 
-    // UPDATE (PUT) - Modificar stock por código
     fun modificarStockProducto(codigo: String, nuevoStock: Int) {
         val stockValidado = if (nuevoStock >= 0) nuevoStock else 0
-        var productoActualizado: Producto? = null
+        val responsable = nombreResponsableActual()
 
         _listaProductos.value = _listaProductos.value.map { producto ->
             if (producto.codigo == codigo) {
-                val editado = producto.copy(stock = stockValidado)
-                productoActualizado = editado
-                editado
+                val diferencia = stockValidado - producto.stock
+                if (diferencia != 0) {
+                    val tipoMovimiento = if (diferencia > 0) "ENTRADA" else "SALIDA"
+                    registrarMovimientoInterno(
+                        codigo = producto.codigo,
+                        nombre = producto.nombre,
+                        tipo = tipoMovimiento,
+                        cantidad = abs(diferencia),
+                        motivo = "Ajuste de stock por $responsable"
+                    )
+                }
+                producto.copy(stock = stockValidado)
             } else {
                 producto
             }
         }
-
-        productoActualizado?.let { prod ->
-            viewModelScope.launch {
-                try {
-                    RetrofitClient.microservicioApi.actualizarProductoRemoto(prod.codigo, prod)
-                } catch (_: Exception) { }
-            }
-        }
     }
 
-    // DELETE (DELETE) - Eliminar por código
     fun eliminarProducto(codigo: String) {
+        val eliminado = _listaProductos.value.find { it.codigo == codigo }
+        val responsable = nombreResponsableActual()
+
         _listaProductos.value = _listaProductos.value.filterNot { it.codigo == codigo }
 
-        viewModelScope.launch {
-            try {
-                RetrofitClient.microservicioApi.eliminarProductoRemoto(codigo)
-            } catch (_: Exception) { }
+        eliminado?.let { prod ->
+            registrarMovimientoInterno(
+                codigo = prod.codigo,
+                nombre = prod.nombre,
+                tipo = "SALIDA",
+                cantidad = prod.stock,
+                motivo = "Eliminación por $responsable"
+            )
         }
     }
 

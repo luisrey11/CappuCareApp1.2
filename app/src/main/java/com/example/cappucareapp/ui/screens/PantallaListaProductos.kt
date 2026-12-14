@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -138,6 +139,9 @@ fun PantallaListaProductos(
                         Text(text = "Stock Actual: ${producto.stock} ${producto.unidadMedida}")
                         Text(text = "Stock Mínimo Permitido: ${producto.stockMinimo}")
                         Text(text = "Ubicación en Bodega: ${producto.ubicacion}")
+                        if (producto.ingresadoPor.isNotBlank()) {
+                            Text(text = "Ingresado por: ${producto.ingresadoPor}")
+                        }
 
                         if (producto.stock <= producto.stockMinimo) {
                             Spacer(modifier = Modifier.height(4.dp))
@@ -209,8 +213,41 @@ fun TarjetaProducto(
                 .padding(16.dp)
                 .fillMaxWidth()
         ) {
-            Text(text = producto.nombre, style = MaterialTheme.typography.titleMedium)
-            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = producto.nombre,
+                style = MaterialTheme.typography.titleMedium
+            )
+
+            if (producto.ingresadoPor.isNotBlank()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Person,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                        Text(
+                            text = "Ingresado por: ${producto.ingresadoPor}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = "Código: ${producto.codigo} | Categoría: ${producto.categoria}",
                 style = MaterialTheme.typography.bodySmall,

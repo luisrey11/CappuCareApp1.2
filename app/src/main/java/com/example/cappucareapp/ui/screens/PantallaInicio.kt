@@ -1,38 +1,47 @@
 package com.example.cappucareapp.ui.screens
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Inventory
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import com.example.cappucareapp.viewmodel.InventarioViewModel
+import com.example.cappucareapp.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PantallaInicio(
-    viewModel: InventarioViewModel, // Recibimos el ViewModel para observar los estados de red
+    nombreUsuario: String?,
+    rolUsuario: String?,
     onNavegarALista: () -> Unit,
     onNavegarARegistro: () -> Unit,
+    onNavegarACamara: () -> Unit,
     onNavegarAMovimientos: () -> Unit,
-    onNavegarACamara: () -> Unit
+    onCerrarSesion: () -> Unit
 ) {
-    // Observamos el estado del servidor Spring Boot y de la API externa
-    val estadoServidor by viewModel.estadoServidor.collectAsState()
-    val valorDolar by viewModel.valorDolar.collectAsState()
-
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("Cappucare - Gestión Médica") }
+                title = { Text("Cappucare - Gestión Médica") },
+                actions = {
+                    IconButton(onClick = onCerrarSesion) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ExitToApp,
+                            contentDescription = "Cerrar sesión"
+                        )
+                    }
+                }
             )
         }
     ) { paddingValues ->
@@ -40,119 +49,131 @@ fun PantallaInicio(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Top
         ) {
-            // Tarjeta Informativa de Red (Microservicio Spring Boot + API Externa)
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Image(
+                painter = painterResource(id = R.drawable.logo_corazon),
+                contentDescription = "Logotipo de CappuCare",
+                modifier = Modifier
+                    .size(105.dp)
+                    .padding(bottom = 8.dp)
+            )
+
+            Text(
+                text = if (!nombreUsuario.isNullOrBlank()) {
+                    "¡Hola, $nombreUsuario!"
+                } else {
+                    "¡Bienvenido a Cappucare!"
+                },
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+
+            if (!rolUsuario.isNullOrBlank()) {
+                Text(
+                    text = "Rol: $rolUsuario",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
                 )
-            ) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Text(
-                        text = "Servidor: $estadoServidor",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "API Externa: $valorDolar",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
             }
 
-            // Tarjeta 1: Registrar Insumo
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onNavegarARegistro() },
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer
+            Text(
+                text = "Sistema de Control e Inventario de Insumos Médicos",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            Text(
+                text = "Selecciona una opción:",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            OpcionMenuCard(
+                titulo = "Ver Insumos Médicos",
+                subtitulo = "Consulta el stock disponible y las alertas de estado",
+                icono = Icons.Default.Inventory,
+                onClick = onNavegarALista
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            OpcionMenuCard(
+                titulo = "Registrar Nuevo Insumo",
+                subtitulo = "Añade nuevos productos mediante el formulario",
+                icono = Icons.Default.Add,
+                onClick = onNavegarARegistro
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            OpcionMenuCard(
+                titulo = "Historial de Movimientos",
+                subtitulo = "Revisa entradas, salidas y ventas registradas",
+                icono = Icons.Default.History,
+                onClick = onNavegarAMovimientos
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            OpcionMenuCard(
+                titulo = "Escáner con Cámara",
+                subtitulo = "Accede a la cámara del dispositivo para escanear",
+                icono = Icons.Default.CameraAlt,
+                onClick = onNavegarACamara
+            )
+        }
+    }
+}
+
+@Composable
+private fun OpcionMenuCard(
+    titulo: String,
+    subtitulo: String,
+    icono: ImageVector,
+    onClick: () -> Unit
+) {
+    Card(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icono,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(28.dp)
+            )
+            Spacer(modifier = Modifier.width(14.dp))
+            Column {
+                Text(
+                    text = titulo,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
-            ) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = "Registrar",
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                    Column {
-                        Text(
-                            text = "Registrar Nuevo Insumo",
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Text(
-                            text = "Añada nuevos productos mediante el formulario",
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                }
-            }
-
-            // Tarjeta 2: Ver Inventario (Apunta a PantallaListaProducto)
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onNavegarALista() }
-            ) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    Icon(imageVector = Icons.Default.List, contentDescription = "Lista")
-                    Column {
-                        Text(text = "Inventario y Stock", style = MaterialTheme.typography.titleMedium)
-                        Text(text = "Consulte existencias y alertas críticas", style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-
-            // Tarjeta 3: Movimientos
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onNavegarAMovimientos() }
-            ) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    Icon(imageVector = Icons.Default.History, contentDescription = "Movimientos")
-                    Column {
-                        Text(text = "Historial de Movimientos", style = MaterialTheme.typography.titleMedium)
-                        Text(text = "Revise entradas y salidas de insumos", style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-
-            // Tarjeta 4: Cámara / Recurso Nativo
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onNavegarACamara() }
-            ) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    Icon(imageVector = Icons.Default.CameraAlt, contentDescription = "Cámara")
-                    Column {
-                        Text(text = "Escáner de Cámara", style = MaterialTheme.typography.titleMedium)
-                        Text(text = "Utilice la cámara para lectura rápida", style = MaterialTheme.typography.bodySmall)
-                    }
-                }
+                Text(
+                    text = subtitulo,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }
